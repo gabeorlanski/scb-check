@@ -19,20 +19,25 @@ logger = get_logger(__name__)
 _PYTHON_ENV_AST_GREP_BINARIES = ("sg", "ast-grep")
 
 
+class AstGrepUnavailableError(RuntimeError):
+    """No ast-grep binary ran successfully, so ast-grep findings are missing."""
+
+
 def run_sg(files: tuple[Path, ...], rules_path: Path) -> tuple[AstGrepHit, ...]:
     """Invoke ast-grep against ``files`` using ``rules_path``.
 
     A global ``sg`` executable is tried first; package-managed executables
     next to the current Python interpreter are retried if global ``sg`` is
-    missing or fails. Returns an empty tuple — never raises — when no
-    binary succeeds, subprocess execution fails, all exits are non-zero,
-    or the JSON payload is unparseable. A missing binary is treated as a
-    hard failure, so scb-check still produces clone and erosion numbers.
+    missing or fails. Raises ``AstGrepUnavailableError`` when no binary is
+    found, every binary fails to start or exits non-zero, or the rules file
+    is missing, so callers can tell "no hits" from "ast-grep didn't run".
     Line and column numbers in the returned hits are 1-indexed.
     """
-    commands = _commands(files, rules_path)
+    if not files:
+        return ()
+
     last_failure: subprocess.CompletedProcess[str] | OSError | None = None
-    for command in commands:
+    for command in _commands(files, rules_path):
         result = _run_command(command)
         if isinstance(result, OSError):
             last_failure = result
@@ -43,10 +48,9 @@ def run_sg(files: tuple[Path, ...], rules_path: Path) -> tuple[AstGrepHit, ...]:
 
         last_failure = result
 
-    if last_failure is not None:
-        _log_run_failure(last_failure)
-
-    return ()
+    reason = _failure_reason(last_failure, rules_path)
+    logger.warning("ast-grep failed; its findings are missing", reason=reason)
+    raise AstGrepUnavailableError(reason)
 
 
 def _commands(files: tuple[Path, ...], rules_path: Path) -> tuple[tuple[str, ...], ...]:
@@ -113,16 +117,17 @@ def _run_command(
         return exc
 
 
-def _log_run_failure(failure: subprocess.CompletedProcess[str] | OSError) -> None:
+def _failure_reason(
+    failure: subprocess.CompletedProcess[str] | OSError | None,
+    rules_path: Path,
+) -> str:
+    if failure is None:
+        if not rules_path.exists():
+            return f"rules file {rules_path} is missing"
+        return "no ast-grep executable found"
     if isinstance(failure, OSError):
-        logger.warning("failed to execute ast-grep", error=str(failure))
-        return
-
-    logger.warning(
-        "ast-grep returned non-zero",
-        returncode=failure.returncode,
-        stderr=failure.stderr.strip(),
-    )
+        return f"failed to execute ast-grep: {failure}"
+    return f"ast-grep exited {failure.returncode}: {failure.stderr.strip()}"
 
 
 def _parse_hits(stdout: str) -> tuple[AstGrepHit, ...]:

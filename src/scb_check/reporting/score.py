@@ -65,6 +65,7 @@ def compute_report(flags: Flags) -> Report:
             high_cog_mass=cognitive.flagged,
         ),
         syntax_by_language=flags.syntax_by_language,
+        ast_grep_status=flags.ast_grep_status,
     )
 
 

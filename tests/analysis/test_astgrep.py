@@ -8,14 +8,15 @@ from pathlib import Path
 import pytest
 from conftest import FIXTURES
 
+from scb_check.analysis.astgrep import AstGrepUnavailableError
 from scb_check.analysis.astgrep import run_sg
 
 
-def test_missing_ast_grep_returns_no_hits(
+def test_missing_ast_grep_raises(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """Missing global and package-managed binaries produce no ast-grep hits."""
+    """Missing global and package-managed binaries are an error, not zero hits."""
     rules_file = tmp_path / "rules.yaml"
     rules_file.write_text("---\nid: x\nrule:\n  pattern: x\n", encoding="utf-8")
     env_bin = tmp_path / "env" / "bin"
@@ -25,9 +26,50 @@ def test_missing_ast_grep_returns_no_hits(
         "scb_check.analysis.astgrep.shutil.which", lambda _: None,
     )
 
-    hits = run_sg((FIXTURES / "corpus" / "module_c.py",), rules_file)
+    with pytest.raises(AstGrepUnavailableError) as excinfo:
+        run_sg((FIXTURES / "corpus" / "module_c.py",), rules_file)
 
-    assert hits == ()
+    assert "no ast-grep executable found" in str(excinfo.value)
+    assert "rules file" not in str(excinfo.value)
+
+
+def test_missing_rules_file_raises(tmp_path: Path) -> None:
+    """A missing rules file is reported as such, not as a missing binary."""
+    with pytest.raises(AstGrepUnavailableError, match=r"rules file .* is missing"):
+        run_sg((FIXTURES / "corpus" / "module_c.py",), tmp_path / "missing.yaml")
+
+
+def test_run_sg_raises_when_every_binary_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """When every ast-grep binary exits non-zero, the failure is raised."""
+    rules_file = tmp_path / "rules.yaml"
+    rules_file.write_text("---\nid: x\nrule:\n  pattern: x\n", encoding="utf-8")
+    env_bin = tmp_path / "env" / "bin"
+    env_bin.mkdir(parents=True)
+    monkeypatch.setattr(sys, "executable", str(env_bin / "python"))
+    monkeypatch.setattr(
+        "scb_check.analysis.astgrep.shutil.which",
+        lambda binary: "/global/sg" if binary == "sg" else None,
+    )
+
+    def fake_run(
+        command: tuple[str, ...],
+        *_args: object,
+        **_kwargs: object,
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            args=command,
+            returncode=2,
+            stdout="",
+            stderr="unknown rule syntax",
+        )
+
+    monkeypatch.setattr("scb_check.analysis.astgrep.subprocess.run", fake_run)
+
+    with pytest.raises(AstGrepUnavailableError, match="unknown rule syntax"):
+        run_sg((tmp_path / "sample.py",), rules_file)
 
 
 def test_run_sg_prefers_global_sg(

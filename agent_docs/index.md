@@ -67,7 +67,7 @@
 <!-- rule:130 -->
 - Trust validated invariants and use defaults over defensive assertions — Reduces brittle failures and avoids redundant checks after a boundary has validated input
 <!-- rule:1202 -->
-- Preserve CLI exit-code contracts — config, path, and lookup errors exit `2`; parse failures warn and skip the file
+- Preserve CLI exit-code contracts — config, path, and lookup errors exit `2` (and an ast-grep failure under `--fail-on-ast-grep-error`); parse failures warn and skip the file
 
 ## Naming
 

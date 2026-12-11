@@ -11,11 +11,13 @@ from pathlib import Path
 
 from tree_sitter import Tree
 
+from scb_check.analysis.astgrep import AstGrepUnavailableError
 from scb_check.analysis.astgrep import run_sg
 from scb_check.analysis.clones import detect_clones
 from scb_check.config import Config
 from scb_check.logging import get_logger
 from scb_check.models import AstGrepHit
+from scb_check.models import AstGrepStatus
 from scb_check.models import CloneBlock
 from scb_check.models import FileLineSet
 from scb_check.models import FindingGroups
@@ -85,6 +87,7 @@ class Findings:
     sloc_lines_by_file: dict[Path, frozenset[int]]
     source_lines_by_file: dict[Path, tuple[str, ...]]
     syntax_by_language: tuple[LanguageSyntaxSummary, ...]
+    ast_grep_status: AstGrepStatus
 
 
 def analyze(
@@ -143,7 +146,7 @@ def _collect_findings(
         project,
         low_use_short_function=low_use_short_function,
     )
-    ast_hits, filtered_structural_findings = _run_and_filter_rules(
+    ast_hits, filtered_structural_findings, ast_grep_status = _run_and_filter_rules(
         sources,
         functions,
         structural_findings,
@@ -159,6 +162,7 @@ def _collect_findings(
         sloc_lines_by_file=sources.sloc_lines_by_file,
         source_lines_by_file=sources.source_lines_by_file,
         syntax_by_language=sources.syntax_by_language,
+        ast_grep_status=ast_grep_status,
     )
 
 
@@ -242,15 +246,15 @@ def _run_and_filter_rules(
     *,
     include_all: bool,
     disable_sg: bool,
-) -> tuple[tuple[AstGrepHit, ...], tuple[RuleFinding, ...]]:
+) -> tuple[tuple[AstGrepHit, ...], tuple[RuleFinding, ...], AstGrepStatus]:
     with rules_file() as rules_path:
-        ast_hits, thresholds = _run_ast_grep(
+        ast_hits, thresholds, ast_grep_status = _run_ast_grep(
             sources,
             rules_path,
             disable_sg=disable_sg,
         )
         if include_all:
-            return ast_hits, structural_findings
+            return ast_hits, structural_findings, ast_grep_status
 
         python_source_by_file = _source_by_language(sources, Language.PYTHON)
         ignore_directives = parse_ignore_directives(
@@ -277,6 +281,7 @@ def _run_and_filter_rules(
                     finding.rule_id,
                 ),
             ),
+            ast_grep_status,
         )
 
 
@@ -285,18 +290,18 @@ def _run_ast_grep(
     rules_path: Path,
     *,
     disable_sg: bool,
-) -> tuple[tuple[AstGrepHit, ...], dict[str, int]]:
+) -> tuple[tuple[AstGrepHit, ...], dict[str, int], AstGrepStatus]:
     python_files = _files_by_language(sources, Language.PYTHON)
     if disable_sg or not python_files:
-        return (), {}
+        return (), {}, "skipped"
 
-    thresholds = load_thresholds(rules_path)
-    rule_severities = load_rule_severities(rules_path)
-    ast_hits = _with_ast_hit_severities(
-        run_sg(python_files, rules_path),
-        rule_severities,
-    )
-    return ast_hits, thresholds
+    try:
+        raw_hits = run_sg(python_files, rules_path)
+    except AstGrepUnavailableError:
+        return (), {}, "failed"
+
+    ast_hits = _with_ast_hit_severities(raw_hits, load_rule_severities(rules_path))
+    return ast_hits, load_thresholds(rules_path), "ok"
 
 
 def _files_by_language(
@@ -542,6 +547,7 @@ def _build_flags(findings: Findings) -> Flags:
             all_functions=tuple(sorted_functions),
         ),
         syntax_by_language=findings.syntax_by_language,
+        ast_grep_status=findings.ast_grep_status,
         lines=LineGroups(
             total_loc_by_file=tuple(
                 sorted(
