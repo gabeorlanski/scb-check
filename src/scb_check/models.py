@@ -13,7 +13,10 @@ from scb_check.tree_walking.models import RuleFinding
 from scb_check.tree_walking.models import SymbolIR
 
 type AstGrepSeverity = Literal["info", "warning", "critical"]
-type ReportValue = int | float | dict[str, dict[str, int]]
+# "ok": ast-grep ran. "skipped": `--disable-sg` or no Python files.
+# "failed": no ast-grep binary ran, so ast-grep findings are missing.
+type AstGrepStatus = Literal["ok", "skipped", "failed"]
+type ReportValue = int | float | str | dict[str, dict[str, int]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +98,7 @@ class Flags:
     findings: FindingGroups = field(default_factory=FindingGroups)
     lines: LineGroups = field(default_factory=LineGroups)
     syntax_by_language: tuple[LanguageSyntaxSummary, ...] = ()
+    ast_grep_status: AstGrepStatus = "skipped"
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,6 +144,7 @@ class Report:
     verbosity_summary: VerbositySummary
     function_summary: FunctionMassSummary
     syntax_by_language: tuple[LanguageSyntaxSummary, ...] = ()
+    ast_grep_status: AstGrepStatus = "skipped"
 
     @property
     def syntax_tree_count(self) -> int:
@@ -180,4 +185,5 @@ class Report:
                 }
                 for summary in self.syntax_by_language
             },
+            "ast_grep_status": self.ast_grep_status,
         }

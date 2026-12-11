@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Never
 import yaml
 from typer.testing import CliRunner
 
+from scb_check.analysis.astgrep import AstGrepUnavailableError
 from scb_check.cli import main
 from scb_check.config import Config
 from scb_check.models import AstGrepHit
@@ -41,7 +42,15 @@ _REPORT_KEYS = {
     "syntax_tree_count",
     "syntax_node_count",
     "syntax_by_language",
+    "ast_grep_status",
 }
+
+
+def _unavailable_run_sg(
+    _files: tuple[Path, ...],
+    _rules_path: Path,
+) -> tuple[AstGrepHit, ...]:
+    raise AstGrepUnavailableError("ast-grep exited 2: unknown rule syntax")
 
 
 def _fake_json_loads_read_hit(
@@ -255,6 +264,84 @@ def test_check_report_allows_disable_sg(
     assert result.exit_code == 0
     payload = json.loads(result.stdout)
     assert payload["ast_grep_flagged_loc"] == 0
+    assert payload["ast_grep_status"] == "skipped"
+
+
+def test_check_report_marks_ast_grep_ok(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A report says ast-grep ran when it ran, even with zero hits."""
+    source = tmp_path / "sample.py"
+    source.write_text("x = 1\n", encoding="utf-8")
+    monkeypatch.setattr(
+        "scb_check.pipeline.run_sg", lambda _files, _rules_path: (),
+    )
+
+    result = CliRunner().invoke(main, ["check", "--report", str(source)])
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout)["ast_grep_status"] == "ok"
+
+
+def test_check_report_marks_failed_ast_grep(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A report says ast-grep failed instead of passing off zero hits as clean."""
+    source = tmp_path / "sample.py"
+    source.write_text("x = 1\n", encoding="utf-8")
+    monkeypatch.setattr("scb_check.pipeline.run_sg", _unavailable_run_sg)
+
+    result = CliRunner().invoke(main, ["check", "--report", str(source)])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload["ast_grep_status"] == "failed"
+    assert payload["ast_grep_flagged_loc"] == 0
+
+
+def test_check_fail_on_ast_grep_error_exits_two(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """`--fail-on-ast-grep-error` turns an ast-grep failure into exit 2."""
+    source = tmp_path / "sample.py"
+    source.write_text("x = 1\n", encoding="utf-8")
+    monkeypatch.setattr("scb_check.pipeline.run_sg", _unavailable_run_sg)
+
+    result = CliRunner().invoke(
+        main,
+        ["check", "--report", "--fail-on-ast-grep-error", str(source)],
+    )
+
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert "ast-grep could not run" in result.stderr
+
+
+def test_check_fail_on_ast_grep_error_allows_skipped_ast_grep(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """`--fail-on-ast-grep-error` doesn't fail a run that skipped ast-grep."""
+    source = tmp_path / "sample.py"
+    source.write_text("x = 1\n", encoding="utf-8")
+    monkeypatch.setattr("scb_check.pipeline.run_sg", _unavailable_run_sg)
+
+    result = CliRunner().invoke(
+        main,
+        [
+            "check",
+            "--report",
+            "--disable-sg",
+            "--fail-on-ast-grep-error",
+            str(source),
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout)["ast_grep_status"] == "skipped"
 
 
 def test_check_filters_duplicates_by_line_count(

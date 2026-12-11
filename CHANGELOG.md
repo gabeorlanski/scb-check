@@ -2,6 +2,16 @@
 
 All notable user-facing changes to `scb-check` are documented here.
 
+## [Unreleased]
+
+### Added
+
+- Added the `ast_grep_status` JSON report field (`ok`, `skipped` or `failed`), so
+  a report whose ast-grep step failed no longer looks like one with zero
+  ast-grep findings.
+- Added `--fail-on-ast-grep-error`, which exits `2` instead of reporting
+  results when ast-grep can't run.
+
 ## [0.2.0] - 2026-05-19
 
 This release summarizes changes since `v0.1.0`.

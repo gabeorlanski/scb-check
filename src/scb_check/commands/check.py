@@ -26,6 +26,7 @@ from scb_check.reporting.score import compute_report
 OUTPUT_FORMAT_KEY = "scb_check_output_format"
 REPORT_KEY = "scb_check_report"
 DISABLE_SG_KEY = "scb_check_disable_sg"
+FAIL_ON_AST_GREP_ERROR_KEY = "scb_check_fail_on_ast_grep_error"
 MIN_DUPLICATE_LINES_KEY = "scb_check_min_duplicate_lines"
 
 
@@ -83,6 +84,13 @@ class CheckCommand(TyperCommand):
                 expose_value=False,
                 callback=_store_flag(DISABLE_SG_KEY),
                 help="Disable ast-grep subprocess analysis.",
+            ),
+            click.Option(
+                ["--fail-on-ast-grep-error"],
+                is_flag=True,
+                expose_value=False,
+                callback=_store_flag(FAIL_ON_AST_GREP_ERROR_KEY),
+                help="Exit 2 instead of reporting results when ast-grep can't run.",
             ),
             click.Option(
                 ["--min-duplicate-lines"],
@@ -187,6 +195,7 @@ def check(
     configure_logging(verbosity)
     config, result = _load_and_analyze(ctx, path, config_path, include_all=include_all)
     _ensure_files_parsed(result, path)
+    _ensure_ast_grep_ran(ctx, result)
 
     flags = result.flags
     if output_format == "json":
@@ -230,6 +239,19 @@ def _load_and_analyze(
 def _ensure_files_parsed(result: AnalysisResult, path: Path) -> None:
     if not result.flags.lines.total_loc_by_file:
         typer.echo(f"no supported source files could be parsed at {path}", err=True)
+        raise typer.Exit(code=2)
+
+
+def _ensure_ast_grep_ran(ctx: typer.Context, result: AnalysisResult) -> None:
+    if not ctx.meta.get(FAIL_ON_AST_GREP_ERROR_KEY, False):
+        return
+    if result.flags.ast_grep_status == "failed":
+        typer.echo(
+            "ast-grep could not run, so ast-grep findings would be missing "
+            "(the warning above says why). Install `ast-grep-cli`, or pass "
+            "`--disable-sg` to skip ast-grep.",
+            err=True,
+        )
         raise typer.Exit(code=2)
 
 
