@@ -16,18 +16,22 @@ from scb_check.models import AstGrepSeverity
 
 logger = get_logger(__name__)
 
-_PYTHON_ENV_AST_GREP_BINARIES = ("sg", "ast-grep")
+# `ast-grep` before `sg`: on Linux, `sg` on `PATH` is often shadow-utils'
+# group switcher rather than ast-grep.
+_AST_GREP_BINARY_NAMES = ("ast-grep", "sg")
 
 
 def run_sg(files: tuple[Path, ...], rules_path: Path) -> tuple[AstGrepHit, ...]:
     """Invoke ast-grep against ``files`` using ``rules_path``.
 
-    A global ``sg`` executable is tried first; package-managed executables
-    next to the current Python interpreter are retried if global ``sg`` is
-    missing or fails. Returns an empty tuple — never raises — when no
-    binary succeeds, subprocess execution fails, all exits are non-zero,
-    or the JSON payload is unparseable. A missing binary is treated as a
-    hard failure, so scb-check still produces clone and erosion numbers.
+    The ast-grep installed with scb-check (next to the current Python
+    interpreter, pinned by the ``ast-grep-cli`` dependency) is tried first,
+    so results don't depend on whichever ast-grep version is on ``PATH``.
+    ``ast-grep`` and then ``sg`` on ``PATH`` are retried if it is missing or
+    fails; a fallback on ``PATH`` may be a different ast-grep version.
+    Returns an empty tuple — never raises — when no binary succeeds,
+    subprocess execution fails, all exits are non-zero, or the JSON payload
+    is unparseable, so scb-check still produces clone and erosion numbers.
     Line and column numbers in the returned hits are 1-indexed.
     """
     commands = _commands(files, rules_path)
@@ -78,17 +82,12 @@ def _commands(files: tuple[Path, ...], rules_path: Path) -> tuple[tuple[str, ...
 
 
 def _ast_grep_binaries() -> tuple[str, ...]:
-    binaries: list[str] = []
-    if (global_sg := shutil.which("sg")) is not None:
-        binaries.append(global_sg)
-
-    for binary in _PYTHON_ENV_AST_GREP_BINARIES:
-        if (candidate := _python_env_executable(binary)) is not None:
-            candidate_text = str(candidate)
-            if candidate_text not in binaries:
-                binaries.append(candidate_text)
-
-    return tuple(binaries)
+    package_managed = (
+        _python_env_executable(binary) for binary in _AST_GREP_BINARY_NAMES
+    )
+    on_path = (shutil.which(binary) for binary in _AST_GREP_BINARY_NAMES)
+    candidates = (str(path) for path in (*package_managed, *on_path) if path)
+    return tuple(dict.fromkeys(candidates))
 
 
 def _python_env_executable(binary: str) -> Path | None:
