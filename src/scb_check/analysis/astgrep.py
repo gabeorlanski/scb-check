@@ -28,10 +28,10 @@ def run_sg(files: tuple[Path, ...], rules_path: Path) -> tuple[AstGrepHit, ...]:
     interpreter, pinned by the ``ast-grep-cli`` dependency) is tried first,
     so results don't depend on whichever ast-grep version is on ``PATH``.
     ``ast-grep`` and then ``sg`` on ``PATH`` are retried if it is missing or
-    fails. Returns an empty tuple — never raises — when no
-    binary succeeds, subprocess execution fails, all exits are non-zero,
-    or the JSON payload is unparseable. A missing binary is treated as a
-    hard failure, so scb-check still produces clone and erosion numbers.
+    fails; a fallback on ``PATH`` may be a different ast-grep version.
+    Returns an empty tuple — never raises — when no binary succeeds,
+    subprocess execution fails, all exits are non-zero, or the JSON payload
+    is unparseable, so scb-check still produces clone and erosion numbers.
     Line and column numbers in the returned hits are 1-indexed.
     """
     commands = _commands(files, rules_path)
