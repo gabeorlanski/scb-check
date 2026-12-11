@@ -26,8 +26,17 @@ def test_missing_ast_grep_raises(
         "scb_check.analysis.astgrep.shutil.which", lambda _: None,
     )
 
-    with pytest.raises(AstGrepUnavailableError):
+    with pytest.raises(AstGrepUnavailableError) as excinfo:
         run_sg((FIXTURES / "corpus" / "module_c.py",), rules_file)
+
+    assert "no ast-grep executable found" in str(excinfo.value)
+    assert "rules file" not in str(excinfo.value)
+
+
+def test_missing_rules_file_raises(tmp_path: Path) -> None:
+    """A missing rules file is reported as such, not as a missing binary."""
+    with pytest.raises(AstGrepUnavailableError, match=r"rules file .* is missing"):
+        run_sg((FIXTURES / "corpus" / "module_c.py",), tmp_path / "missing.yaml")
 
 
 def test_run_sg_raises_when_every_binary_fails(

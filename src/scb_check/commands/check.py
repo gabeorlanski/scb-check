@@ -90,7 +90,7 @@ class CheckCommand(TyperCommand):
                 is_flag=True,
                 expose_value=False,
                 callback=_store_flag(FAIL_ON_AST_GREP_ERROR_KEY),
-                help="Exit 2 instead of reporting results when ast-grep can't run.",
+                help="Exit 2 instead of reporting results when ast-grep fails.",
             ),
             click.Option(
                 ["--min-duplicate-lines"],
@@ -247,9 +247,9 @@ def _ensure_ast_grep_ran(ctx: typer.Context, result: AnalysisResult) -> None:
         return
     if result.flags.ast_grep_status == "failed":
         typer.echo(
-            "ast-grep could not run, so ast-grep findings would be missing "
-            "(the warning above says why). Install `ast-grep-cli`, or pass "
-            "`--disable-sg` to skip ast-grep.",
+            "ast-grep failed, so ast-grep findings would be missing (the "
+            "warning above says why). Fix that, or pass `--disable-sg` to "
+            "skip ast-grep.",
             err=True,
         )
         raise typer.Exit(code=2)

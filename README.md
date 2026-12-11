@@ -55,7 +55,7 @@ scb-check check PATH -vv                # add debug logging
 scb-check check PATH --config FILE      # explicit config path
 scb-check check PATH --include-all      # include gitignored files plus ignored, lower-severity, and boundary-suppressed findings
 scb-check check PATH --disable-sg  # skip ast-grep subprocess findings
-scb-check check PATH --fail-on-ast-grep-error  # exit 2 instead of reporting results when ast-grep can't run
+scb-check check PATH --fail-on-ast-grep-error  # exit 2 instead of reporting results when ast-grep fails
 scb-check check PATH --min-duplicate-lines N  # show duplicate groups with at least N SLOC lines
 scb-check rule RULE_ID                  # print YAML or metadata for a specific rule
 ```
@@ -68,11 +68,13 @@ scb-check rule RULE_ID                  # print YAML or metadata for a specific 
 
 `syntax_by_language` is keyed by language value and reports `tree_count` plus total Tree-sitter `node_count` for parsed files in that language.
 
-`ast_grep_status` says whether ast-grep findings are in the numbers: `ok` when ast-grep ran (even with no hits), `skipped` with `--disable-sg` or when there are no Python files, and `failed` when no ast-grep binary ran, so `ast_grep_flagged_loc` and `verbosity` leave out ast-grep findings. A failure also logs a warning with the reason. Pass `--fail-on-ast-grep-error` to exit `2` instead.
+`ast_grep_status` says whether ast-grep findings are in the numbers: `ok` when ast-grep ran (even with no hits), `skipped` with `--disable-sg` or when there are no Python files, and `failed` when ast-grep failed (no executable found, or every one failed to start or exited non-zero), so `ast_grep_flagged_loc` and `verbosity` leave out ast-grep findings. A failure also logs a warning with the reason. Pass `--fail-on-ast-grep-error` to exit `2` instead.
+
+Rules added through `SCB_CHECK_EXTRA_SLOP_RULES` shouldn't use `severity: error`: ast-grep exits `1` when such a rule matches, which `scb-check` counts as a failure.
 
 ### Exit codes
 
-`scb-check check` exits `0` when no findings are reported, `1` when any finding is present (clones, ast-grep hits, structural findings, or high-complexity functions), and `2` for usage errors (bad path, missing config, invalid directives) or, with `--fail-on-ast-grep-error`, when ast-grep can't run.
+`scb-check check` exits `0` when no findings are reported, `1` when any finding is present (clones, ast-grep hits, structural findings, or high-complexity functions), and `2` for usage errors (bad path, missing config, invalid directives) or, with `--fail-on-ast-grep-error`, when ast-grep fails.
 
 Clone detection only emits duplicated syntax blocks with at least two executable body statements. Function signatures, comments, blanks, and Python docstrings do not satisfy that threshold; displayed clone line counts and `--min-duplicate-lines` still use duplicated `SLOC` in the clone span.
 

@@ -317,7 +317,7 @@ def test_check_fail_on_ast_grep_error_exits_two(
 
     assert result.exit_code == 2
     assert result.stdout == ""
-    assert "ast-grep could not run" in result.stderr
+    assert "ast-grep failed" in result.stderr
 
 
 def test_check_fail_on_ast_grep_error_allows_skipped_ast_grep(

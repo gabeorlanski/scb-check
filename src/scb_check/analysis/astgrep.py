@@ -48,8 +48,8 @@ def run_sg(files: tuple[Path, ...], rules_path: Path) -> tuple[AstGrepHit, ...]:
 
         last_failure = result
 
-    reason = _failure_reason(last_failure)
-    logger.warning("ast-grep did not run; its findings are missing", reason=reason)
+    reason = _failure_reason(last_failure, rules_path)
+    logger.warning("ast-grep failed; its findings are missing", reason=reason)
     raise AstGrepUnavailableError(reason)
 
 
@@ -117,9 +117,14 @@ def _run_command(
         return exc
 
 
-def _failure_reason(failure: subprocess.CompletedProcess[str] | OSError | None) -> str:
+def _failure_reason(
+    failure: subprocess.CompletedProcess[str] | OSError | None,
+    rules_path: Path,
+) -> str:
     if failure is None:
-        return "no ast-grep executable found and no rules file to run"
+        if not rules_path.exists():
+            return f"rules file {rules_path} is missing"
+        return "no ast-grep executable found"
     if isinstance(failure, OSError):
         return f"failed to execute ast-grep: {failure}"
     return f"ast-grep exited {failure.returncode}: {failure.stderr.strip()}"

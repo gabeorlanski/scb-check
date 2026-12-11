@@ -10,7 +10,7 @@ All notable user-facing changes to `scb-check` are documented here.
   a report whose ast-grep step failed no longer looks like one with zero
   ast-grep findings.
 - Added `--fail-on-ast-grep-error`, which exits `2` instead of reporting
-  results when ast-grep can't run.
+  results when ast-grep fails.
 
 ## [0.2.0] - 2026-05-19
 
