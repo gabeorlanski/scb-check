@@ -42,7 +42,7 @@ uv export --format requirements.txt --no-dev --no-emit-project --frozen --output
 uv export --format requirements.txt --all-groups --no-emit-project --frozen --output-file requirements-dev.lock
 ```
 
-`scb-check` runs bundled ast-grep rules by trying a global `sg` executable first. If global `sg` is missing or fails, it falls back to the `ast-grep-cli` executable installed with `scb-check`.
+`scb-check` runs bundled ast-grep rules with the `ast-grep-cli` executable installed alongside it, so results don't depend on which ast-grep version is on `PATH`. If that executable is missing or fails, it falls back to `ast-grep`, then `sg`, on `PATH`.
 
 ## Usage
 

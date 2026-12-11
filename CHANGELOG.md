@@ -2,6 +2,14 @@
 
 All notable user-facing changes to `scb-check` are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- The `ast-grep-cli` executable installed with `scb-check` now runs before any
+  `sg` on `PATH`, so ast-grep findings use the pinned ast-grep version on every
+  machine. `ast-grep` and then `sg` on `PATH` remain fallbacks.
+
 ## [0.2.0] - 2026-05-19
 
 This release summarizes changes since `v0.1.0`.
